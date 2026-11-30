@@ -95,7 +95,7 @@ final class WindowTransformAnimation: @unchecked Sendable {
 
     @MainActor
     func start() {
-        WindowGlide.observer?.glideBegan(window: window.cgWindowID, target: targetFrame)   // Muta
+        WindowGlide.observer?.glideBegan(window: window.cgWindowID, target: targetFrame)   // Rooibos
         queue.async { self.run() }
     }
 
@@ -113,7 +113,7 @@ final class WindowTransformAnimation: @unchecked Sendable {
         if Self.activeAnimationByWindow[window.cgWindowID] === self {
             Self.activeAnimationByWindow[window.cgWindowID] = nil
         }
-        WindowGlide.observer?.glideEnded(window: window.cgWindowID)   // Muta
+        WindowGlide.observer?.glideEnded(window: window.cgWindowID)   // Rooibos
         completionHandler(error)
     }
 
@@ -145,7 +145,7 @@ final class WindowTransformAnimation: @unchecked Sendable {
             slowest = max(slowest, CACurrentMediaTime() - frameStart)
             DispatchQueue.main.async {
                 guard Self.activeAnimationByWindow[self.window.cgWindowID] === self else { return }
-                WindowGlide.observer?.glideProgressed(window: self.window.cgWindowID, progress: value)   // Muta
+                WindowGlide.observer?.glideProgressed(window: self.window.cgWindowID, progress: value)   // Rooibos
             }
             if time >= 1 { break }
             let wait = frameStart + frameInterval - CACurrentMediaTime()

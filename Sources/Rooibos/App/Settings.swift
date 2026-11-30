@@ -3,7 +3,7 @@
 //  Rooibos
 //
 //  The Settings window: a sidebar row for each part of the app and a grouped form for each, the layout
-//  Muta's Settings had.
+//  Rooibos's Settings had when it was part of Muta.
 //
 
 import AppKit
