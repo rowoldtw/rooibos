@@ -165,6 +165,22 @@ final class CornerMaskView: NSView {
         mirror.position = CGPoint(x: side / 2, y: y)
     }
 
+    /// Filled with this instead of black: the corner the Muta plugin's preview is tucked into, in its accent.
+    var tint: NSColor? {
+        didSet {
+            guard tint != oldValue else { return }
+            let to = (tint ?? .black).cgColor
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                let fade = CABasicAnimation(keyPath: "fillColor")
+                fade.fromValue = mask.presentation()?.fillColor ?? mask.fillColor
+                fade.toValue = to
+                fade.duration = 0.25
+                mask.add(fade, forKey: "fillColor")
+            }
+            mask.fillColor = to
+        }
+    }
+
     func draw(radius: CGFloat, smoothing: CGFloat, border: NSColor?, borderWidth: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -241,27 +257,29 @@ final class CornersOverlay {
     private var followed: FollowedWindow?
     private var displayLink: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
-    /// A corner another app has taken (the Muta plugin's preview, tucked there, drawn in its own glass):
-    /// left undrawn while it's there.
-    private var yielded: (display: CGDirectDisplayID, corner: ScreenCorner)?
+    /// The corner the Muta plugin's preview is tucked into: drawn in the plugin's accent instead of black,
+    /// rounder while the cursor's on it (peek).
+    struct Tuck: Equatable {
+        var display: CGDirectDisplayID
+        var corner: ScreenCorner
+        var color: NSColor
+        var peek: Bool
+    }
+    private var tuck: Tuck?
 
-    /// Leaves a corner undrawn for another app (nil: draws them all again), fading it out or back in.
-    func yield(_ corner: (display: CGDirectDisplayID, corner: ScreenCorner)?) {
-        yielded = corner
-        showYielded(animated: true)
+    /// Draws the tucked corner (or, nil, every corner black again). Whether there's a corner there to
+    /// draw it in: if not (that corner's turned off), the plugin draws its own.
+    @discardableResult
+    func tuck(_ new: Tuck?) -> Bool {
+        tuck = new
+        for item in items { item.view.tint = isTucked(item) ? new?.color : nil }
+        retarget(animated: true)
+        return items.contains(where: isTucked)
     }
 
-    private func showYielded(animated: Bool) {
-        for item in items {
-            let gone = yielded.map { $0.display == item.screen.cgDisplayID && $0.corner == item.corner } ?? false
-            let alpha: CGFloat = gone ? 0 : 1
-            guard item.window.alphaValue != alpha else { continue }
-            if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; item.window.animator().alphaValue = alpha }
-            } else {
-                item.window.alphaValue = alpha
-            }
-        }
+    private func isTucked(_ item: Item) -> Bool {
+        guard let tuck else { return false }
+        return tuck.display == item.screen.cgDisplayID && tuck.corner == item.corner
     }
 
     /// Applies new settings with the least disruption: a shape change only eases the existing corners to
@@ -471,7 +489,7 @@ final class CornersOverlay {
             }
             place()
             retarget(animated: false)
-            showYielded(animated: false)
+            for item in items { item.view.tint = isTucked(item) ? tuck?.color : nil }
             allWindows().forEach { $0.orderFrontRegardless() }
             if space != 0 { CGSAddWindowsToSpaces(cid, windowIDs(), [NSNumber(value: space)] as NSArray) }
         }
@@ -512,11 +530,19 @@ final class CornersOverlay {
     // MARK: - Radii
 
     /// What a corner's radius should be now: the focused window's when it's near, else its resting radius.
+    /// How much rounder the tucked corner gets under the cursor.
+    static let peekScale: CGFloat = 1.7
+
     private func target(for item: Item) -> CGFloat {
         guard let config else { return 0 }
         let base = CornerFollow.restingRadius(for: item.corner, screenRadius: config.shape(on: item.screen).radius,
                                               underMenuBar: (topInset(on: item.screen, for: config) ?? 0) > 0,
                                               following: config.followWindows, barSlides: barSlides())
+        // The tucked corner rests at the screen's own radius, and rounds out under the cursor.
+        if isTucked(item), let tuck {
+            let resting = config.shape(on: item.screen).radius
+            return tuck.peek ? min(resting * Self.peekScale, Self.roomForRadius) : resting
+        }
         guard config.followWindows, let window = followed,
               !CornerFollow.fillsScreen(window.frame, screen: item.screen.frame),
               let radius = CornerFollow.radius(for: item.corner, area: area(of: item.screen), window: window.frame,

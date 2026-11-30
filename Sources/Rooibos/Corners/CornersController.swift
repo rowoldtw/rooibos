@@ -93,7 +93,7 @@ final class CornersController: WindowGlideObserver {
         observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didTerminateApplicationNotification) { controller in
             if controller.tuckPID != 0, NSRunningApplication(processIdentifier: controller.tuckPID) == nil {
                 controller.tuckPID = 0
-                controller.overlay.yield(nil)
+                controller.overlay.tuck(nil)
             }
         }
         // Already tucked before Rooibos started: ask.
@@ -103,7 +103,11 @@ final class CornersController: WindowGlideObserver {
     private func tuckChanged(_ info: [AnyHashable: Any]?) {
         let tuck = TuckAnnouncement.parse(info)
         tuckPID = tuck?.pid ?? 0
-        overlay.yield(tuck.map { ($0.display, $0.corner) })
+        let drawn = overlay.tuck(tuck.map { CornersOverlay.Tuck(display: $0.display, corner: $0.corner, color: $0.color, peek: $0.peek) })
+        // Tells the plugin whether this corner's drawn here; if not, it draws its own.
+        DistributedNotificationCenter.default().postNotificationName(TuckAnnouncement.drawn, object: nil,
+                                                                     userInfo: ["corner": drawn ? (info?["corner"] as? String ?? "") : ""],
+                                                                     deliverImmediately: true)
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (CornersController) -> Void) {
@@ -185,8 +189,10 @@ final class CornersController: WindowGlideObserver {
 enum TuckAnnouncement {
     static let name = Notification.Name("com.rowoldtw.muta.tuck")
     static let ask = Notification.Name("com.rowoldtw.muta.tuck.ask")
+    /// Rooibos's answer: the corner it's drawing ("" when it can't, that corner being off).
+    static let drawn = Notification.Name("com.rowoldtw.rooibos.tuck.drawn")
 
-    static func parse(_ info: [AnyHashable: Any]?) -> (display: CGDirectDisplayID, corner: ScreenCorner, pid: pid_t)? {
+    static func parse(_ info: [AnyHashable: Any]?) -> (display: CGDirectDisplayID, corner: ScreenCorner, pid: pid_t, color: NSColor, peek: Bool)? {
         guard let info, let name = info["corner"] as? String, let display = (info["display"] as? NSNumber)?.uint32Value else { return nil }
         let corner: ScreenCorner
         switch name {
@@ -196,6 +202,8 @@ enum TuckAnnouncement {
         case "bottom-right": corner = .bottomRight
         default: return nil
         }
-        return (display, corner, (info["pid"] as? NSNumber)?.int32Value ?? 0)
+        let part = { (key: String, fallback: CGFloat) in CGFloat((info[key] as? NSNumber)?.doubleValue ?? fallback) }
+        let color = NSColor(srgbRed: part("r", 0.6), green: part("g", 0.45), blue: part("b", 0.97), alpha: 1)
+        return (display, corner, (info["pid"] as? NSNumber)?.int32Value ?? 0, color, (info["peek"] as? NSNumber)?.boolValue ?? false)
     }
 }
