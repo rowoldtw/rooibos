@@ -15,7 +15,7 @@ import SwiftUI
 // MARK: - The window
 
 @MainActor
-final class SettingsWindowController: NSObject, NSWindowDelegate {
+final class SettingsWindowController: NSObject {
     private let windows: WindowShortcuts
     private var window: NSWindow?
 
@@ -36,18 +36,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenAuxiliary]
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: SettingsView(windows: windows))
-            window.delegate = self
             window.center()
             self.window = window
         }
-        // A regular app while Settings is open, so it shows in ⌘-Tab and keeps focus like any window.
-        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
     }
 }
 
@@ -249,6 +242,10 @@ private struct WindowsSettings: View {
                 Defaults.Toggle(key: .enablePadding) {
                     Text("Gaps between windows and the screen's edges")
                 }
+                .onChange(of: enablePadding) { _, on in
+                    // The gap starts at zero; turning gaps on shouldn't look like it did nothing.
+                    if on && padding.window == 0 { gap.wrappedValue = 8 }
+                }
                 if enablePadding {
                     LabeledContent("Gap") {
                         HStack {
@@ -314,17 +311,12 @@ private struct AboutSettings: View {
     var body: some View {
         Form {
             Section {
-                HStack(spacing: 16) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .frame(width: 64, height: 64)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Rooibos")
-                            .font(.title2.weight(.semibold))
-                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Rooibos")
+                        .font(.title2.weight(.semibold))
+                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
                 .padding(.vertical, 4)
             }
