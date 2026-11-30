@@ -83,8 +83,8 @@ final class FocusedWindowTracker {
         guard running else { return }
         // Accessibility can't read Rooibos's own windows: while Rooibos is in front (its Settings), keep to the
         // window before it, so opening Settings over a maximized app changes nothing.
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
-           reported {
+        // (Also when it starts with Settings in front: it reports once another app is.)
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
             return
         }
         guard AXIsProcessTrusted(), let frontmost = NSWorkspace.shared.frontmostApplication,
@@ -165,7 +165,7 @@ final class FocusedWindowTracker {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.reportPending = false
-                self.report()
+                if self.running { self.report() }
             }
         }
     }
@@ -201,8 +201,15 @@ final class FocusedWindowTracker {
 
     private func report() {
         if let gliding, gliding == windowID { return }
-        publish(currentWindow())
+        readFailed = false
+        let window = currentWindow()
+        // An app too busy to answer in time (readFailed) isn't a window gone: it stays as it was.
+        if readFailed { return }
+        publish(window)
     }
+
+    /// Whether the last frame read timed out or failed, rather than finding the window minimized or full screen.
+    private var readFailed = false
 
     private func currentWindow() -> FollowedWindow? {
         guard let window, windowID != 0, let frame = frame(of: window) else { return nil }
@@ -217,9 +224,12 @@ final class FocusedWindowTracker {
         // fills the screen; ask instead, and leave the corners alone.
         if let fullScreen: Bool = attribute(window, "AXFullScreen"), fullScreen { return nil }
         guard let position: CGPoint = point(window, kAXPositionAttribute),
-              let size: CGSize = size(window, kAXSizeAttribute),
-              let mainHeight = NSScreen.screens.first?.frame.maxY
-        else { return nil }
+              let size: CGSize = size(window, kAXSizeAttribute)
+        else {
+            readFailed = true
+            return nil
+        }
+        guard let mainHeight = NSScreen.screens.first?.frame.maxY else { return nil }
         return CornerFollow.appKitFrame(fromAccessibility: CGRect(origin: position, size: size), mainDisplayHeight: mainHeight)
     }
 
@@ -228,6 +238,7 @@ final class FocusedWindowTracker {
         guard let app, let windows: [AXUIElement] = attribute(app, kAXWindowsAttribute) else { return [] }
         var others: [(id: CGWindowID, frame: CGRect)] = []
         for element in windows.prefix(20) {
+            AXUIElementSetMessagingTimeout(element, Self.messagingTimeout)
             var id: CGWindowID = 0
             guard AXUIElementGetWindow(element, &id) == .success, id != windowID, let frame = frame(of: element) else { continue }
             others.append((id, frame))

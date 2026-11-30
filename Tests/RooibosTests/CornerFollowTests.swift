@@ -146,3 +146,18 @@ final class CornerFollowTests: XCTestCase {
         XCTAssertFalse(CornerFollow.reachesATopCorner(CGRect(x: 0, y: 0, width: 900, height: 900), area: area))
     }
 }
+
+final class CornerReachTests: XCTestCase {
+    override func tearDown() {
+        Defaults.reset(.enablePadding, .padding)
+        super.tearDown()
+    }
+
+    func testReachCoversTheGapWindowsAreLeft() {
+        XCTAssertEqual(CornerFollow.reach, 14)
+        Defaults[.enablePadding] = true
+        Defaults[.padding] = PaddingConfiguration(window: 20, externalBar: 0, top: 20, bottom: 20, right: 20, left: 20,
+                                                  configureScreenPadding: false)
+        XCTAssertEqual(CornerFollow.reach, 24)
+    }
+}

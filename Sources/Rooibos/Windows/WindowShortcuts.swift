@@ -54,12 +54,7 @@ struct WindowShortcut: Identifiable {
 }
 
 @MainActor
-final class WindowShortcuts: ObservableObject {
-    /// Whether Rooibos may move other apps' windows (Privacy & Security → Accessibility).
-    @Published private(set) var trusted = AXIsProcessTrusted()
-
-    private var trustTimer: Timer?
-
+final class WindowShortcuts {
     func start() {
         for shortcut in WindowShortcut.all {
             KeyboardShortcuts.onKeyDown(for: shortcut.name) { [weak self] in
@@ -68,30 +63,9 @@ final class WindowShortcuts: ObservableObject {
                 }
             }
         }
-        watchTrust()
-    }
-
-    /// Accessibility changes in System Settings send no notification, so look every few seconds,
-    /// but only until it's allowed. Settings looks again when it opens (`refreshTrust`).
-    private func watchTrust() {
-        trustTimer?.invalidate()
-        guard !trusted else { return }
-        trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self else { return timer.invalidate() }
-                self.trusted = AXIsProcessTrusted()
-                if self.trusted { timer.invalidate() }
-            }
-        }
-    }
-
-    func refreshTrust() {
-        trusted = AXIsProcessTrusted()
-        watchTrust()
     }
 
     func stop() {
-        trustTimer?.invalidate()
         setShortcuts(enabled: false)
     }
 
@@ -103,8 +77,7 @@ final class WindowShortcuts: ObservableObject {
     /// Asks macOS for Accessibility access, showing its prompt if Rooibos hasn't been asked before.
     func requestAccess() {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        trusted = AXIsProcessTrustedWithOptions(options)
-        watchTrust()
+        _ = AXIsProcessTrustedWithOptions(options)
     }
 
     func openAccessibilitySettings() {

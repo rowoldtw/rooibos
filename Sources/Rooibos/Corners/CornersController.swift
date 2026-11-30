@@ -67,6 +67,8 @@ final class CornersController: WindowGlideObserver {
     }
 
     func stop() {
+        // The plugin draws its own corner from now on.
+        retuck(stopping: true)
         cancellables.removeAll()
         observers.forEach { center, token in center.removeObserver(token) }
         observers.removeAll()
@@ -79,10 +81,12 @@ final class CornersController: WindowGlideObserver {
 
     // MARK: The Muta plugin's tucked preview
 
-    /// The Muta Obsidian plugin tucks its preview into a screen corner, drawn in its own glass, and says
-    /// which (TuckAnnouncement); that corner is left undrawn while it's there, and drawn again when it
-    /// comes out or its app quits.
+    /// The Muta Obsidian plugin tucks its preview into a screen corner and says which (TuckAnnouncement);
+    /// that corner rounds out while the cursor's on it, and Rooibos answers whether it's drawing that
+    /// corner (if not, the plugin draws its own) whenever that might change: the tuck, the settings, the
+    /// displays, Rooibos stopping. Forgotten when the plugin's app quits.
     private var tuckPID: pid_t = 0
+    private var currentTuck: (display: CGDirectDisplayID, corner: ScreenCorner, name: String, peek: Bool)?
 
     private func listenForTucks() {
         let center = DistributedNotificationCenter.default()
@@ -90,12 +94,17 @@ final class CornersController: WindowGlideObserver {
             MainActor.assumeIsolated { self?.tuckChanged(note.userInfo) }
         }
         observers.append((center, token))
-        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didTerminateApplicationNotification) { controller in
-            if controller.tuckPID != 0, NSRunningApplication(processIdentifier: controller.tuckPID) == nil {
-                controller.tuckPID = 0
-                controller.overlay.tuck(nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        let quit = workspace.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                guard let self, self.tuckPID != 0, app?.processIdentifier == self.tuckPID else { return }
+                self.tuckPID = 0
+                self.currentTuck = nil
+                self.overlay.tuck(nil)
             }
         }
+        observers.append((workspace, quit))
         // Already tucked before Rooibos started: ask.
         center.postNotificationName(TuckAnnouncement.ask, object: nil, userInfo: nil, deliverImmediately: true)
     }
@@ -103,10 +112,17 @@ final class CornersController: WindowGlideObserver {
     private func tuckChanged(_ info: [AnyHashable: Any]?) {
         let tuck = TuckAnnouncement.parse(info)
         tuckPID = tuck?.pid ?? 0
+        currentTuck = tuck.map { ($0.display, $0.corner, info?["corner"] as? String ?? "", $0.peek) }
+        retuck()
+    }
+
+    /// Puts the tuck into the corners again and tells the plugin whether its corner's drawn here.
+    private func retuck(stopping: Bool = false) {
+        let tuck = stopping ? nil : currentTuck
         let drawn = overlay.tuck(tuck.map { CornersOverlay.Tuck(display: $0.display, corner: $0.corner, peek: $0.peek) })
-        // Tells the plugin whether this corner's drawn here; if not, it draws its own.
+        guard currentTuck != nil || stopping else { return }
         DistributedNotificationCenter.default().postNotificationName(TuckAnnouncement.drawn, object: nil,
-                                                                     userInfo: ["corner": drawn ? (info?["corner"] as? String ?? "") : ""],
+                                                                     userInfo: ["corner": drawn ? (tuck?.name ?? "") : ""],
                                                                      deliverImmediately: true)
     }
 
@@ -120,6 +136,7 @@ final class CornersController: WindowGlideObserver {
     private func settingsChanged() {
         let config = CornersConfig.current
         overlay.apply(config)
+        retuck()
         if config.enabled && config.followWindows {
             startFollowing()
         } else {
@@ -152,6 +169,7 @@ final class CornersController: WindowGlideObserver {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 self?.overlay.screensChanged()
+                self?.retuck()
                 self?.tracker.refresh()
             }
         }

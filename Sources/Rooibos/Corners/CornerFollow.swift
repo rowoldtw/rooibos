@@ -8,6 +8,7 @@
 //
 
 import CoreGraphics
+import Defaults
 import Foundation
 
 /// A window as the corners see it: its frame in AppKit coordinates (y up) and its corner radii.
@@ -49,8 +50,11 @@ struct CornerRadii: Equatable {
 }
 
 enum CornerFollow {
-    /// How far a window's corner can sit from the screen's corner and still be followed, in points.
-    static let reach: CGFloat = 14
+    /// How far a window's corner can sit from the screen's corner and still be followed, in points: a
+    /// little more than the gap window shortcuts leave round windows (Settings → Windows → Gaps).
+    static var reach: CGFloat {
+        Defaults[.enablePadding] ? max(14, Defaults[.padding].window + 4) : 14
+    }
     /// A window's frame may poke this far past the screen's edge and still count as touching it.
     static let overshoot: CGFloat = 2
 

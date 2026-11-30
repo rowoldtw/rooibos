@@ -40,6 +40,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.identifier = NSUserInterfaceItemIdentifier("RooibosSettingsWindow")
         window.contentView = NSHostingView(rootView: SettingsView(windows: windows))
         window.delegate = self
+        window.center()
     }
 
     required init?(coder: NSCoder) {
@@ -54,7 +55,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             window?.makeKeyAndOrderFront(nil)
             return
         }
-        window?.center()
+        // Where it was last put (centred the first time).
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
         DispatchQueue.main.async { [weak self] in self?.window?.makeKeyAndOrderFront(nil) }
@@ -73,14 +74,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 // MARK: - The sidebar (Boring Notch's SettingsView)
 
 struct SettingsView: View {
-    @ObservedObject var windows: WindowShortcuts
-    @State private var selectedTab: String
-
-    /// `page`: the sidebar row to start on.
-    init(windows: WindowShortcuts, page: String = "General") {
-        self.windows = windows
-        _selectedTab = State(initialValue: page)
-    }
+    let windows: WindowShortcuts
+    @State private var selectedTab = "General"
 
     var body: some View {
         NavigationSplitView {
@@ -132,14 +127,13 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 700)
         .background(Color(NSColor.windowBackgroundColor))
-        .onAppear { windows.refreshTrust() }
     }
 }
 
 // MARK: - General
 
 private struct GeneralSettings: View {
-    @ObservedObject var windows: WindowShortcuts
+    let windows: WindowShortcuts
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {

@@ -13,7 +13,6 @@
 
 import AppKit
 import Defaults
-import SwiftUI
 
 extension Defaults.Keys {
     static let cornersBottom = Key<Bool>("rooibos_corners_bottom", default: true)
@@ -38,10 +37,6 @@ enum CornersTopPlacement: String, CaseIterable, Identifiable, Defaults.Serializa
         case .underMenuBar: "Under the menu bar"
         }
     }
-}
-
-enum CornerRadiusRange {
-    static let points: ClosedRange<Double> = 4...60
 }
 
 /// The MacBook Pro's rounded top screen corners, matched by eye on a 16-inch MacBook Pro: 27 pt at the default
@@ -196,6 +191,9 @@ final class CornersOverlay {
         let screen: NSScreen
         let corner: ScreenCorner
         var spring: CornerSpring
+        /// Its screen's corner radius and smoothing, kept here: working them out reads the display's
+        /// modes, too slow for every frame. Refreshed whenever the corners are placed.
+        var shape: (radius: CGFloat, smoothing: CGFloat) = (0, 0)
         /// Where a glide started from, while one runs.
         var glideFrom: CGFloat?
 
@@ -242,7 +240,7 @@ final class CornersOverlay {
     private var displayLink: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
     /// The corner the Muta plugin's preview is tucked into: rounder while the cursor's on it (peek).
-    struct Tuck: Equatable {
+    struct Tuck {
         var display: CGDirectDisplayID
         var corner: ScreenCorner
         var peek: Bool
@@ -363,7 +361,8 @@ final class CornersOverlay {
             item.view.drop = drop(on: item.screen, for: config)
             item.view.needsLayout = true
         }
-        drawAll()
+        // Only the top corners move with the bar.
+        drawAll(topOnly: true)
         for edge in edges where edge.side == .top { edge.window.setFrame(frame(of: edge, config: config), display: false) }
     }
 
@@ -488,6 +487,7 @@ final class CornersOverlay {
                 item.view.drop = drop(on: item.screen, for: config)
             }
             if item.window.frame != frame { item.window.setFrame(frame, display: false) }
+            item.shape = config.shape(on: item.screen)
         }
         for edge in edges {
             let frame = frame(of: edge, config: config)
@@ -509,18 +509,19 @@ final class CornersOverlay {
 
     // MARK: - Radii
 
-    /// What a corner's radius should be now: the focused window's when it's near, else its resting radius.
     /// How much rounder the tucked corner gets under the cursor.
     static let peekScale: CGFloat = 1.7
 
+    /// What a corner's radius should be now: the focused window's when it's near, else its resting radius.
+
     private func target(for item: Item) -> CGFloat {
         guard let config else { return 0 }
-        let base = CornerFollow.restingRadius(for: item.corner, screenRadius: config.shape(on: item.screen).radius,
+        let base = CornerFollow.restingRadius(for: item.corner, screenRadius: item.shape.radius,
                                               underMenuBar: (topInset(on: item.screen, for: config) ?? 0) > 0,
                                               following: config.followWindows, barSlides: barSlides())
         // The tucked corner rests at the screen's own radius, and rounds out under the cursor.
         if isTucked(item), let tuck {
-            let resting = config.shape(on: item.screen).radius
+            let resting = item.shape.radius
             return tuck.peek ? min(resting * Self.peekScale, Self.roomForRadius) : resting
         }
         guard config.followWindows, let window = followed,
@@ -541,10 +542,10 @@ final class CornersOverlay {
         if items.contains(where: { !$0.spring.isSettled }) { startTicking() }
     }
 
-    private func drawAll() {
+    private func drawAll(topOnly: Bool = false) {
         guard let config else { return }
-        for item in items {
-            item.view.draw(radius: item.spring.value, smoothing: config.shape(on: item.screen).smoothing,
+        for item in items where !topOnly || item.corner.isTop {
+            item.view.draw(radius: item.spring.value, smoothing: item.shape.smoothing,
                            border: config.borderColor, borderWidth: config.borderWidth)
         }
     }
@@ -586,6 +587,8 @@ final class CornersOverlay {
         window.hasShadow = false
         window.ignoresMouseEvents = true
         window.animationBehavior = .none
+        // ⌘H in Settings hides Rooibos's windows; never the corners.
+        window.canHide = false
         window.level = Self.windowLevel
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         window.title = title

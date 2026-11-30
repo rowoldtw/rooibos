@@ -172,7 +172,7 @@ final class MenuBar {
 // MARK: - Private WindowServer calls
 //
 // Undocumented; the same ones Thaw uses to tell a full-screen Space. `_CGSDefaultConnection` has the same
-// Swift type as in CornersModule.swift: a symbol can have only one Swift signature per module.
+// Swift type as in Corners.swift: a symbol can have only one Swift signature per module.
 
 @_silgen_name("_CGSDefaultConnection")
 fileprivate func _CGSDefaultConnection() -> UInt
