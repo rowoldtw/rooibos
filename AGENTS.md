@@ -26,7 +26,7 @@ A Swift package, no Xcode project. `swift build`, `swift test`, and `scripts/ins
 - One spring per display (`MenuBarRetract`) drives the bar sliding and the top corners hanging under it, redrawn in one Core Animation transaction.
 - Loop's `WindowTransformAnimation` runs each glide on its own thread and reports progress to `WindowGlide.observer` (the corners).
 - The bar announces which displays it's showing on (`MenuBarAnnouncement`, a distributed notification, `com.rowoldtw.rooibos.menuBar`, re-sent on `…menuBar.ask`), so the Muta Obsidian plugin can grow its notch window out of the bar.
-- When the Muta plugin tucks its preview into a screen corner , it says which (`com.rowoldtw.muta.tuck`, asked again with `…tuck.ask`); `CornersOverlay.tuck()` draws that corner in the plugin's accent instead of black (rounder while the cursor's on it, `peek`) until it comes out or its app quits, and answers `com.rowoldtw.rooibos.tuck.drawn` so the plugin knows not to draw its own.
+- When the Muta plugin tucks its preview into a screen corner , it says which (`com.rowoldtw.muta.tuck`, asked again with `…tuck.ask`); `CornersOverlay.tuck()` rounds that corner out while the cursor's on it (`peek`) until it comes out or its app quits, and answers `com.rowoldtw.rooibos.tuck.drawn` so the plugin knows not to draw its own.
 - Settings use `Defaults` under `rooibos_<area>_<name>` keys, never with a dot (macOS sends no change notice for a dotted key).
 
 ## Working style

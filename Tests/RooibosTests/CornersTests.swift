@@ -58,11 +58,10 @@ final class CornersTests: XCTestCase {
 final class TuckAnnouncementTests: XCTestCase {
     func testReadsTheTuckedCorner() {
         let tuck = TuckAnnouncement.parse(["display": NSNumber(value: 1), "corner": "bottom-right", "pid": NSNumber(value: 42),
-                                           "r": NSNumber(value: 1), "g": NSNumber(value: 0), "b": NSNumber(value: 0), "peek": NSNumber(value: true)])
+                                           "peek": NSNumber(value: true)])
         XCTAssertEqual(tuck?.display, 1)
         XCTAssertEqual(tuck?.corner, .bottomRight)
         XCTAssertEqual(tuck?.pid, 42)
-        XCTAssertEqual(tuck?.color.redComponent, 1)
         XCTAssertEqual(tuck?.peek, true)
     }
 

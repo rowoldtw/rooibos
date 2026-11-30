@@ -103,7 +103,7 @@ final class CornersController: WindowGlideObserver {
     private func tuckChanged(_ info: [AnyHashable: Any]?) {
         let tuck = TuckAnnouncement.parse(info)
         tuckPID = tuck?.pid ?? 0
-        let drawn = overlay.tuck(tuck.map { CornersOverlay.Tuck(display: $0.display, corner: $0.corner, color: $0.color, peek: $0.peek) })
+        let drawn = overlay.tuck(tuck.map { CornersOverlay.Tuck(display: $0.display, corner: $0.corner, peek: $0.peek) })
         // Tells the plugin whether this corner's drawn here; if not, it draws its own.
         DistributedNotificationCenter.default().postNotificationName(TuckAnnouncement.drawn, object: nil,
                                                                      userInfo: ["corner": drawn ? (info?["corner"] as? String ?? "") : ""],
@@ -192,7 +192,7 @@ enum TuckAnnouncement {
     /// Rooibos's answer: the corner it's drawing ("" when it can't, that corner being off).
     static let drawn = Notification.Name("com.rowoldtw.rooibos.tuck.drawn")
 
-    static func parse(_ info: [AnyHashable: Any]?) -> (display: CGDirectDisplayID, corner: ScreenCorner, pid: pid_t, color: NSColor, peek: Bool)? {
+    static func parse(_ info: [AnyHashable: Any]?) -> (display: CGDirectDisplayID, corner: ScreenCorner, pid: pid_t, peek: Bool)? {
         guard let info, let name = info["corner"] as? String, let display = (info["display"] as? NSNumber)?.uint32Value else { return nil }
         let corner: ScreenCorner
         switch name {
@@ -202,8 +202,6 @@ enum TuckAnnouncement {
         case "bottom-right": corner = .bottomRight
         default: return nil
         }
-        let part = { (key: String, fallback: CGFloat) in CGFloat((info[key] as? NSNumber)?.doubleValue ?? fallback) }
-        let color = NSColor(srgbRed: part("r", 0.6), green: part("g", 0.45), blue: part("b", 0.97), alpha: 1)
-        return (display, corner, (info["pid"] as? NSNumber)?.int32Value ?? 0, color, (info["peek"] as? NSNumber)?.boolValue ?? false)
+        return (display, corner, (info["pid"] as? NSNumber)?.int32Value ?? 0, (info["peek"] as? NSNumber)?.boolValue ?? false)
     }
 }

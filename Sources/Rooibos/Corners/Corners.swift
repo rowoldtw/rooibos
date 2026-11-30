@@ -165,22 +165,6 @@ final class CornerMaskView: NSView {
         mirror.position = CGPoint(x: side / 2, y: y)
     }
 
-    /// Filled with this instead of black: the corner the Muta plugin's preview is tucked into, in its accent.
-    var tint: NSColor? {
-        didSet {
-            guard tint != oldValue else { return }
-            let to = (tint ?? .black).cgColor
-            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                let fade = CABasicAnimation(keyPath: "fillColor")
-                fade.fromValue = mask.presentation()?.fillColor ?? mask.fillColor
-                fade.toValue = to
-                fade.duration = 0.25
-                mask.add(fade, forKey: "fillColor")
-            }
-            mask.fillColor = to
-        }
-    }
-
     func draw(radius: CGFloat, smoothing: CGFloat, border: NSColor?, borderWidth: CGFloat) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -257,22 +241,19 @@ final class CornersOverlay {
     private var followed: FollowedWindow?
     private var displayLink: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
-    /// The corner the Muta plugin's preview is tucked into: drawn in the plugin's accent instead of black,
-    /// rounder while the cursor's on it (peek).
+    /// The corner the Muta plugin's preview is tucked into: rounder while the cursor's on it (peek).
     struct Tuck: Equatable {
         var display: CGDirectDisplayID
         var corner: ScreenCorner
-        var color: NSColor
         var peek: Bool
     }
     private var tuck: Tuck?
 
-    /// Draws the tucked corner (or, nil, every corner black again). Whether there's a corner there to
-    /// draw it in: if not (that corner's turned off), the plugin draws its own.
+    /// Notes the tucked corner (nil: none). Whether there's a corner there to draw: if not (that corner's
+    /// turned off), the plugin draws its own.
     @discardableResult
     func tuck(_ new: Tuck?) -> Bool {
         tuck = new
-        for item in items { item.view.tint = isTucked(item) ? new?.color : nil }
         retarget(animated: true)
         return items.contains(where: isTucked)
     }
@@ -489,7 +470,6 @@ final class CornersOverlay {
             }
             place()
             retarget(animated: false)
-            for item in items { item.view.tint = isTucked(item) ? tuck?.color : nil }
             allWindows().forEach { $0.orderFrontRegardless() }
             if space != 0 { CGSAddWindowsToSpaces(cid, windowIDs(), [NSNumber(value: space)] as NSArray) }
         }
