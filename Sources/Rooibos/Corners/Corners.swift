@@ -1,5 +1,5 @@
 //
-//  CornersModule.swift
+//  Corners.swift
 //  Rooibos
 //
 //  Rounds the screen's corners: the bottom ones to match the top, the top ones on displays without a
@@ -12,10 +12,17 @@
 //
 
 import AppKit
+import Defaults
 import SwiftUI
 
+extension Defaults.Keys {
+    static let cornersBottom = Key<Bool>("rooibos_corners_bottom", default: true)
+    static let cornersTopPlacement = Key<CornersTopPlacement>("rooibos_corners_topPlacement", default: .underMenuBar)
+    static let cornersFollowWindows = Key<Bool>("rooibos_corners_followWindows", default: true)
+}
+
 /// Where the top corners go.
-enum CornersTopPlacement: String, CaseIterable, Identifiable {
+enum CornersTopPlacement: String, CaseIterable, Identifiable, Defaults.Serializable {
     case off
     /// At the top of displays without a notch (a MacBook's own top corners are already round).
     case screenEdge
@@ -23,6 +30,14 @@ enum CornersTopPlacement: String, CaseIterable, Identifiable {
     case underMenuBar
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "Off"
+        case .screenEdge: "At the screen's edge"
+        case .underMenuBar: "Under the menu bar"
+        }
+    }
 }
 
 enum CornerRadiusRange {
@@ -71,19 +86,25 @@ struct CornersConfig: Equatable {
     var borderColor: NSColor?
     var borderWidth: CGFloat
 
-    /// Rooibos's one look: every corner rounded like the MacBook's top ones, the top ones just under the black
-    /// menu bar, each following the focused window. (Fillet's other options are kept in the drawing code.)
-    static let current = CornersConfig(
-        enabled: true,
-        matchTopCorners: true,
-        radius: TopCorners.defaultRadiusInPoints,
-        smoothing: TopCorners.smoothing,
-        bottomCorners: true,
-        topPlacement: .underMenuBar,
-        followWindows: true,
-        borderColor: nil,
-        borderWidth: 1
-    )
+    /// Every corner rounded like the MacBook's top ones, with Settings choosing which corners and whether they
+    /// follow the focused window. (Fillet's other options, its radius, smoothing and border, are kept in the
+    /// drawing code but not offered.)
+    static var current: CornersConfig {
+        CornersConfig(
+            enabled: true,
+            matchTopCorners: true,
+            radius: TopCorners.defaultRadiusInPoints,
+            smoothing: TopCorners.smoothing,
+            bottomCorners: Defaults[.cornersBottom],
+            topPlacement: Defaults[.cornersTopPlacement],
+            followWindows: Defaults[.cornersFollowWindows],
+            borderColor: nil,
+            borderWidth: 1
+        )
+    }
+
+    /// The settings `current` reads.
+    static let keys: [Defaults._AnyKey] = [.cornersBottom, .cornersTopPlacement, .cornersFollowWindows]
 
     /// The radius and smoothing to use on a given screen.
     func shape(on screen: NSScreen) -> (radius: CGFloat, smoothing: CGFloat) {

@@ -19,7 +19,7 @@ cd rooibos
 open /Applications/Rooibos.app
 ```
 
-The first time it opens, allow Rooibos under System Settings → Privacy & Security → Accessibility. It needs that to move windows and follow them. Settings (from its menu bar icon) also has Open at login, the glide speed and every shortcut.
+The first time it opens, allow Rooibos under System Settings → Privacy & Security → Accessibility. It needs that to move windows and follow them. Settings (from its menu bar icon) has Open at login, whether the bar slides away, which corners are rounded and whether they follow windows, the glide speed, gaps between windows, and every shortcut.
 
 The default shortcuts follow Rectangle's: ⌃⌥ with the arrows for halves, U I J K for quarters, D F G E T for thirds, Return to maximize, C to center, ⌃⌥⌘ with the arrows to move to another display. Turn off Rectangle's or Raycast's if they clash.
 

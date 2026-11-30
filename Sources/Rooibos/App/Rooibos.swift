@@ -7,10 +7,6 @@
 //
 
 import AppKit
-import ServiceManagement
-import Defaults
-import KeyboardShortcuts
-import SwiftUI
 
 @main
 @MainActor
@@ -27,7 +23,7 @@ final class Rooibos: NSObject, NSApplicationDelegate {
     private let menuBar = MenuBar()
     private let corners = CornersController()
     private var statusItem: NSStatusItem?
-    private var settingsWindow: NSWindow?
+    private lazy var settings = SettingsWindowController(windows: windows)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBar.start()
@@ -54,78 +50,6 @@ final class Rooibos: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettings() {
-        if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(windows: windows)))
-            window.title = "Rooibos"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
-        }
-        NSApp.activate()
-        settingsWindow?.makeKeyAndOrderFront(nil)
-    }
-}
-
-struct SettingsView: View {
-    @ObservedObject var windows: WindowShortcuts
-    @State private var openAtLogin = SMAppService.mainApp.status == .enabled
-
-    var body: some View {
-        Form {
-            Section {
-                if !windows.trusted {
-                    LabeledContent("Accessibility") {
-                        HStack {
-                            Text("Not allowed").foregroundStyle(.secondary)
-                            Button("Allow…") { windows.requestAccess(); windows.openAccessibilitySettings() }
-                        }
-                    }
-                }
-                Toggle("Open at login", isOn: $openAtLogin)
-                    .onChange(of: openAtLogin) { _, on in
-                        do {
-                            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-                        } catch {
-                            NSLog("Rooibos: open at login: %@", "\(error)")
-                            openAtLogin = SMAppService.mainApp.status == .enabled
-                        }
-                    }
-            } footer: {
-                if !windows.trusted {
-                    Text("Rooibos needs Accessibility to move windows and to follow them with the corners and the bar.")
-                }
-            }
-
-            Section {
-                GlideSpeedPicker()
-                ForEach(WindowShortcut.all) { shortcut in
-                    KeyboardShortcuts.Recorder(shortcut.direction.name, name: shortcut.name)
-                }
-            } header: {
-                Text("Window shortcuts")
-            }
-
-            Section {
-                Text("Window engine from Loop (GPL-3.0), corners from Fillet (MIT), menu bar overlay after Thaw (GPL-3.0).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 460, height: 620)
-        .onAppear { windows.refreshTrust() }
-    }
-}
-
-private struct GlideSpeedPicker: View {
-    @Default(.windowGlideSpeed) private var speed
-
-    var body: some View {
-        Picker("Glide", selection: $speed) {
-            ForEach(WindowGlideSpeed.allCases) { speed in
-                Text("\(speed.title) (\(String(format: "%g", speed.duration)) s)").tag(speed)
-            }
-        }
+        settings.show()
     }
 }

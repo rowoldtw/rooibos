@@ -8,7 +8,7 @@ Rooibos keeps the edges of a Mac's screen tidy while windows move: a black menu 
 
 **Not doing:**
 - Anything in or around the notch (music, shelf, calendar, HUDs, activities).
-- Menu bar looks or options beyond the black bar: no colors, glass, shapes or borders.
+- Menu bar looks beyond the black bar: no colors, glass, shapes or borders. Options stay to turning parts of the three on or off and how windows land (glide, gaps); no new looks to tune.
 - Integrations with other apps, coding agents, a command line, URL schemes or a plugin API.
 - Presets, themes, hot corners, the lid fold.
 - A website, notarized releases or an updater, until the owner asks.
@@ -21,7 +21,7 @@ A Swift package, no Xcode project. `swift build`, `swift test`, and `scripts/ins
 
 | Where | What |
 | --- | --- |
-| `Sources/Rooibos/App/` | The app: its menu bar icon, the Settings window, Open at login. |
+| `Sources/Rooibos/App/` | The app: its menu bar icon, and the Settings window (`Settings.swift`, a sidebar page per part). |
 | `Sources/Rooibos/MenuBar/` | The black bar (`MenuBar.swift`) and how it slides with the top corners (`MenuBarRetract.swift`). |
 | `Sources/Rooibos/Corners/` | The rounded corners (`Corners.swift`, from Fillet), following the focused window (`FocusedWindowTracker.swift`, `CornerFollow.swift`). |
 | `Sources/Rooibos/Windows/` | Window shortcuts (`WindowShortcuts.swift`) on Loop's engine (`Loop/`). `WindowGlide.swift` lets the corners and bar move with each glide. |

@@ -14,6 +14,11 @@
 
 import AppKit
 import Combine
+import Defaults
+
+extension Defaults.Keys {
+    static let menuBarSlidesAway = Key<Bool>("rooibos_menuBar_slidesAway", default: true)
+}
 
 @MainActor
 final class MenuBarRetract: ObservableObject {
@@ -35,8 +40,17 @@ final class MenuBarRetract: ObservableObject {
 
     private init() {}
 
-    /// The bar slides only while Rooibos can follow windows (it needs Accessibility).
-    static var applies: Bool { AXIsProcessTrusted() }
+    /// The bar slides when Settings says so and Rooibos follows windows (which needs Accessibility).
+    static var applies: Bool { applies(trusted: AXIsProcessTrusted()) }
+
+    static func applies(trusted: Bool) -> Bool {
+        trusted && Defaults[.menuBarSlidesAway] && Defaults[.cornersFollowWindows]
+    }
+
+    /// Settings changed: slide (or come back) for the window last seen.
+    func settingsChanged() {
+        update(reaching: lastReaching)
+    }
 
     /// How long the bar takes to slide, roughly.
     static let duration: Double = 0.35

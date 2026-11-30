@@ -8,6 +8,7 @@
 
 import AppKit
 import Combine
+import Defaults
 
 @MainActor
 final class CornersController: WindowGlideObserver {
@@ -40,6 +41,15 @@ final class CornersController: WindowGlideObserver {
         WindowGlide.observer = self
 
         settingsChanged()
+        Defaults.publisher(keys: CornersConfig.keys + [.menuBarSlidesAway], options: [])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.settingsChanged()
+                    MenuBarRetract.shared.settingsChanged()
+                }
+            }
+            .store(in: &cancellables)
 
         let workspace = NSWorkspace.shared.notificationCenter
         observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.screensChanged() }
