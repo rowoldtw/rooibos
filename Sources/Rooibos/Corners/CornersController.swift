@@ -41,6 +41,7 @@ final class CornersController: WindowGlideObserver {
         WindowGlide.observer = self
 
         settingsChanged()
+        listenForTucks()
         Defaults.publisher(keys: CornersConfig.keys + [.menuBarSlidesAway], options: [])
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -74,6 +75,35 @@ final class CornersController: WindowGlideObserver {
         MenuBarRetract.shared.update(reaching: nil)
         if WindowGlide.observer === self { WindowGlide.observer = nil }
         overlay.tearDown()
+    }
+
+    // MARK: The Muta plugin's tucked preview
+
+    /// The Muta Obsidian plugin tucks its preview into a screen corner, drawn in its own glass, and says
+    /// which (TuckAnnouncement); that corner is left undrawn while it's there, and drawn again when it
+    /// comes out or its app quits.
+    private var tuckPID: pid_t = 0
+
+    private func listenForTucks() {
+        let center = DistributedNotificationCenter.default()
+        let token = center.addObserver(forName: TuckAnnouncement.name, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated { self?.tuckChanged(note.userInfo) }
+        }
+        observers.append((center, token))
+        observe(NSWorkspace.shared.notificationCenter, NSWorkspace.didTerminateApplicationNotification) { controller in
+            if controller.tuckPID != 0, NSRunningApplication(processIdentifier: controller.tuckPID) == nil {
+                controller.tuckPID = 0
+                controller.overlay.yield(nil)
+            }
+        }
+        // Already tucked before Rooibos started: ask.
+        center.postNotificationName(TuckAnnouncement.ask, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    private func tuckChanged(_ info: [AnyHashable: Any]?) {
+        let tuck = TuckAnnouncement.parse(info)
+        tuckPID = tuck?.pid ?? 0
+        overlay.yield(tuck.map { ($0.display, $0.corner) })
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (CornersController) -> Void) {
@@ -148,5 +178,24 @@ final class CornersController: WindowGlideObserver {
         overlay.endGlide()
         // Where the window really landed (an app can refuse a size), then the spring takes the corners there.
         tracker.refresh()
+    }
+}
+
+/// What the Muta plugin says about its tucked preview: which display and corner, and its app's pid.
+enum TuckAnnouncement {
+    static let name = Notification.Name("com.rowoldtw.muta.tuck")
+    static let ask = Notification.Name("com.rowoldtw.muta.tuck.ask")
+
+    static func parse(_ info: [AnyHashable: Any]?) -> (display: CGDirectDisplayID, corner: ScreenCorner, pid: pid_t)? {
+        guard let info, let name = info["corner"] as? String, let display = (info["display"] as? NSNumber)?.uint32Value else { return nil }
+        let corner: ScreenCorner
+        switch name {
+        case "top-left": corner = .topLeft
+        case "top-right": corner = .topRight
+        case "bottom-left": corner = .bottomLeft
+        case "bottom-right": corner = .bottomRight
+        default: return nil
+        }
+        return (display, corner, (info["pid"] as? NSNumber)?.int32Value ?? 0)
     }
 }

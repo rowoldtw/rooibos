@@ -241,6 +241,28 @@ final class CornersOverlay {
     private var followed: FollowedWindow?
     private var displayLink: CADisplayLink?
     private var lastTick: CFTimeInterval = 0
+    /// A corner another app has taken (the Muta plugin's preview, tucked there, drawn in its own glass):
+    /// left undrawn while it's there.
+    private var yielded: (display: CGDirectDisplayID, corner: ScreenCorner)?
+
+    /// Leaves a corner undrawn for another app (nil: draws them all again), fading it out or back in.
+    func yield(_ corner: (display: CGDirectDisplayID, corner: ScreenCorner)?) {
+        yielded = corner
+        showYielded(animated: true)
+    }
+
+    private func showYielded(animated: Bool) {
+        for item in items {
+            let gone = yielded.map { $0.display == item.screen.cgDisplayID && $0.corner == item.corner } ?? false
+            let alpha: CGFloat = gone ? 0 : 1
+            guard item.window.alphaValue != alpha else { continue }
+            if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                NSAnimationContext.runAnimationGroup { $0.duration = 0.2; item.window.animator().alphaValue = alpha }
+            } else {
+                item.window.alphaValue = alpha
+            }
+        }
+    }
 
     /// Applies new settings with the least disruption: a shape change only eases the existing corners to
     /// it; the windows and space are rebuilt only when the displays or the chosen corners change.
@@ -449,6 +471,7 @@ final class CornersOverlay {
             }
             place()
             retarget(animated: false)
+            showYielded(animated: false)
             allWindows().forEach { $0.orderFrontRegardless() }
             if space != 0 { CGSAddWindowsToSpaces(cid, windowIDs(), [NSNumber(value: space)] as NSArray) }
         }

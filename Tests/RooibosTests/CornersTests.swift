@@ -54,3 +54,17 @@ final class CornersTests: XCTestCase {
         XCTAssertGreaterThan(CornersOverlay.windowLevel.rawValue, NSWindow.Level.screenSaver.rawValue)
     }
 }
+
+final class TuckAnnouncementTests: XCTestCase {
+    func testReadsTheTuckedCorner() {
+        let tuck = TuckAnnouncement.parse(["display": NSNumber(value: 1), "corner": "bottom-right", "pid": NSNumber(value: 42)])
+        XCTAssertEqual(tuck?.display, 1)
+        XCTAssertEqual(tuck?.corner, .bottomRight)
+        XCTAssertEqual(tuck?.pid, 42)
+    }
+
+    func testNoCornerMeansNoneTaken() {
+        XCTAssertNil(TuckAnnouncement.parse(["display": NSNumber(value: 1), "corner": ""]))
+        XCTAssertNil(TuckAnnouncement.parse(nil))
+    }
+}
