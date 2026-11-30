@@ -32,7 +32,10 @@ final class SettingsWindowController: NSObject {
                 defer: false
             )
             window.title = "Rooibos Settings"
+            window.titlebarAppearsTransparent = false
+            window.titleVisibility = .visible
             window.toolbarStyle = .unified
+            window.isMovableByWindowBackground = true
             window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenAuxiliary]
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: SettingsView(windows: windows))
@@ -47,15 +50,14 @@ final class SettingsWindowController: NSObject {
 // MARK: - The sidebar
 
 private enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, menuBar, corners, windows, about
+    case general, screen, windows, about
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: "General"
-        case .menuBar: "Menu Bar"
-        case .corners: "Corners"
+        case .screen: "Screen"
         case .windows: "Windows"
         case .about: "About"
         }
@@ -64,17 +66,57 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gear"
-        case .menuBar: "menubar.rectangle"
-        case .corners: "rectangle.roundedbottom"
+        case .screen: "display"
         case .windows: "macwindow"
         case .about: "info.circle"
         }
     }
 }
 
+/// A page made of parts, as Muta's were: each part's form sized to its content, titled, down one scrolling page.
+private struct StackedPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .padding(.bottom, 12)
+        }
+    }
+}
+
+private struct PartTitle: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+    }
+}
+
+extension View {
+    /// A form sized to its content with its own scrolling off, to stack down a page's one scroll view.
+    fileprivate func stacked() -> some View {
+        scrollDisabled(true)
+            .scrollContentBackground(.hidden)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct SettingsView: View {
     @ObservedObject var windows: WindowShortcuts
-    @State private var selection: SettingsPage = .general
+    @State private var selection: SettingsPage
+
+    /// `page`: the sidebar row to start on, by its id (`general`, `screen`, `windows`, `about`).
+    init(windows: WindowShortcuts, page: String = "general") {
+        self.windows = windows
+        _selection = State(initialValue: SettingsPage(rawValue: page) ?? .general)
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -93,21 +135,45 @@ struct SettingsView: View {
             .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(190)
         } detail: {
-            Group {
-                switch selection {
-                case .general: GeneralSettings(windows: windows)
-                case .menuBar: MenuBarSettings()
-                case .corners: CornersSettings()
-                case .windows: WindowsSettings(windows: windows)
-                case .about: AboutSettings()
+            NavigationStack {
+                Group {
+                    switch selection {
+                    case .general:
+                        StackedPage {
+                            GeneralSettings().stacked()
+                            PartTitle("Permissions")
+                            PermissionsSettings(windows: windows).stacked()
+                        }
+                    case .screen:
+                        StackedPage {
+                            PartTitle("Menu Bar")
+                            MenuBarSettings().stacked()
+                            PartTitle("Corners")
+                            CornersSettings().stacked()
+                        }
+                    case .windows: WindowsSettings(windows: windows)
+                    case .about: AboutSettings()
+                    }
                 }
+                .navigationTitle(selection.title)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .navigationTitle(selection.title)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(selection)
         }
         .navigationSplitViewStyle(.balanced)
+        .toolbar(removing: .sidebarToggle)
+        // A toolbar, as Muta's had: the sidebar floats beside the page and the page's title sits in it.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("")
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
+        }
         .formStyle(.grouped)
-        .frame(minWidth: 700, minHeight: 480)
+        .frame(width: 700)
+        .frame(minHeight: 480)
+        .background(Color(NSColor.windowBackgroundColor))
         .onAppear { windows.refreshTrust() }
     }
 }
@@ -115,7 +181,6 @@ struct SettingsView: View {
 // MARK: - General
 
 private struct GeneralSettings: View {
-    @ObservedObject var windows: WindowShortcuts
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -131,7 +196,16 @@ private struct GeneralSettings: View {
                         }
                     }
             }
+        }
+    }
+}
 
+/// What Rooibos may access, what for, and whether it's allowed, as Muta's Permissions list.
+private struct PermissionsSettings: View {
+    @ObservedObject var windows: WindowShortcuts
+
+    var body: some View {
+        Form {
             Section {
                 // Accessibility changes in System Settings without telling Rooibos; look again every few seconds.
                 TimelineView(.periodic(from: .now, by: 3)) { _ in
@@ -147,12 +221,13 @@ private struct GeneralSettings: View {
                             Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         } else {
                             Label("Not allowed", systemImage: "xmark.circle").foregroundStyle(.secondary)
-                            Button("Allow…") { windows.requestAccess(); windows.openAccessibilitySettings() }
+                        }
+                        Button("Open") {
+                            if !AXIsProcessTrusted() { windows.requestAccess() }
+                            windows.openAccessibilitySettings()
                         }
                     }
                 }
-            } header: {
-                Text("Permissions")
             }
         }
     }
