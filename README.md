@@ -10,7 +10,11 @@ That's all it does, on purpose.
 
 ## Install
 
-Needs macOS 14 or later and Xcode's command line tools.
+Needs macOS 14 or later. Download `Rooibos-<version>.zip` from the [latest release](https://github.com/rowoldtw/rooibos/releases/latest), unzip it and move Rooibos to Applications.
+
+It isn't notarized by Apple, so the first time macOS won't open it: open it once, then go to System Settings → Privacy & Security and click **Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Rooibos.app`).
+
+Or build it yourself, with Xcode's command line tools:
 
 ```sh
 git clone https://github.com/rowoldtw/rooibos.git
