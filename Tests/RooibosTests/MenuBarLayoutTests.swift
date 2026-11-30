@@ -28,8 +28,10 @@ final class MenuBarLayoutTests: XCTestCase {
 
 final class MenuBarAnnouncementTests: XCTestCase {
     func testAnnouncesDisplayIDsAsNumbers() {
-        let info = MenuBarAnnouncement.userInfo(shown: [1, 4])
+        let info = MenuBarAnnouncement.userInfo(shown: [1, 4], at: 12.5, response: 0.35)
         XCTAssertEqual(info["shown"] as? [NSNumber], [1, 4])
+        XCTAssertEqual(info["at"] as? NSNumber, 12.5)
+        XCTAssertEqual(info["response"] as? NSNumber, 0.35)
         XCTAssertEqual(MenuBarAnnouncement.name.rawValue, "com.rowoldtw.rooibos.menuBar")
         XCTAssertEqual(MenuBarAnnouncement.ask.rawValue, "com.rowoldtw.rooibos.menuBar.ask")
     }

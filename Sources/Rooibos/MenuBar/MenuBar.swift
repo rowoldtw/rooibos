@@ -102,7 +102,7 @@ final class MenuBar {
         let shown = panels.filter { $0.value.isVisible && !shrunk.contains($0.key) }.keys.sorted()
         guard always || shown != announced else { return }
         announced = shown
-        MenuBarAnnouncement.post(shown: shown)
+        MenuBarAnnouncement.post(shown: shown, at: MenuBarRetract.shared.changedAt, response: MenuBarRetract.duration)
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (MenuBar) -> Void) {
@@ -190,13 +190,16 @@ enum MenuBarAnnouncement {
     static let name = Notification.Name("com.rowoldtw.rooibos.menuBar")
     static let ask = Notification.Name("com.rowoldtw.rooibos.menuBar.ask")
 
-    /// The userInfo: `shown`, the display IDs (CGDirectDisplayID) where the bar is all there or sliding back.
-    static func userInfo(shown: [CGDirectDisplayID]) -> [String: Any] {
-        ["shown": shown.map { NSNumber(value: $0) }]
+    /// The userInfo: `shown`, the display IDs (CGDirectDisplayID) where the bar is all there or sliding back;
+    /// `at`, when it started sliding (CACurrentMediaTime(), the same clock in every app); `response`, its
+    /// critically damped spring's response (s), so another app can slide in step.
+    static func userInfo(shown: [CGDirectDisplayID], at: CFTimeInterval, response: Double) -> [String: Any] {
+        ["shown": shown.map { NSNumber(value: $0) }, "at": NSNumber(value: at), "response": NSNumber(value: response)]
     }
 
-    static func post(shown: [CGDirectDisplayID]) {
-        DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: userInfo(shown: shown),
+    static func post(shown: [CGDirectDisplayID], at: CFTimeInterval, response: Double) {
+        DistributedNotificationCenter.default().postNotificationName(name, object: nil,
+                                                                     userInfo: userInfo(shown: shown, at: at, response: response),
                                                                      deliverImmediately: true)
     }
 }

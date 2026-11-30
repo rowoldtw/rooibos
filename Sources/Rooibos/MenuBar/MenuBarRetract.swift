@@ -26,6 +26,8 @@ final class MenuBarRetract: ObservableObject {
 
     /// Displays whose bar has slid (or is sliding) up into the screen's edge.
     @Published private(set) var shrunk: Set<CGDirectDisplayID> = []
+    /// When `shrunk` last changed (CACurrentMediaTime()): when the bars started sliding.
+    private(set) var changedAt: CFTimeInterval = 0
     /// Whether the bar slides at all (`applies`): the top corners under it then rest round, as the screen's.
     @Published private(set) var active = false
 
@@ -97,7 +99,10 @@ final class MenuBarRetract: ObservableObject {
             drawFrame()
         }
 
-        if new != shrunk { shrunk = new }
+        if new != shrunk {
+            changedAt = CACurrentMediaTime()
+            shrunk = new
+        }
     }
 
     /// Whether a window reaches either top corner of each screen, below its menu bar.
