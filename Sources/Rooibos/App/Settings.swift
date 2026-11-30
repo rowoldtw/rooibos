@@ -2,8 +2,10 @@
 //  Settings.swift
 //  Rooibos
 //
-//  The Settings window: a sidebar row for each part of the app and a grouped form for each, the layout
-//  Rooibos's Settings had when it was part of Muta.
+//  The Settings window, adapted directly from Boring Notch's (SettingsView.swift and
+//  SettingsWindowController.swift, https://github.com/TheBoredTeam/boring.notch, GPL-3.0): a sidebar of
+//  pages and a grouped form for each, in a window that makes Rooibos a regular app while it's open, so it
+//  takes focus and looks like any app's settings. See THIRD_PARTY.md.
 //
 
 import AppKit
@@ -12,157 +14,114 @@ import KeyboardShortcuts
 import ServiceManagement
 import SwiftUI
 
-// MARK: - The window
+// MARK: - The window (Boring Notch's SettingsWindowController)
 
 @MainActor
-final class SettingsWindowController: NSObject {
-    private let windows: WindowShortcuts
-    private var window: NSWindow?
-
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     init(windows: WindowShortcuts) {
-        self.windows = windows
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 700, height: 600),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        super.init(window: window)
+
+        window.title = "Rooibos Settings"
+        window.titlebarAppearsTransparent = false
+        window.titleVisibility = .visible
+        window.toolbarStyle = .unified
+        window.isMovableByWindowBackground = true
+        // A regular app window, with proper Spaces support.
+        window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenAuxiliary]
+        window.hidesOnDeactivate = false
+        window.isExcludedFromWindowsMenu = false
+        window.isReleasedWhenClosed = false
+        window.identifier = NSUserInterfaceItemIdentifier("RooibosSettingsWindow")
+        window.contentView = NSHostingView(rootView: SettingsView(windows: windows))
+        window.delegate = self
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
     func show() {
-        if window == nil {
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 700, height: 560),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                backing: .buffered,
-                defer: false
-            )
-            window.title = "Rooibos Settings"
-            window.titlebarAppearsTransparent = false
-            window.titleVisibility = .visible
-            window.toolbarStyle = .unified
-            window.isMovableByWindowBackground = true
-            window.collectionBehavior = [.managed, .participatesInCycle, .fullScreenAuxiliary]
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(windows: windows))
-            window.center()
-            self.window = window
+        // A regular app while Settings is open: in the Dock and ⌘-Tab, and the window takes focus.
+        NSApp.setActivationPolicy(.regular)
+        if window?.isVisible == true {
+            NSApp.activate()
+            window?.makeKeyAndOrderFront(nil)
+            return
         }
-        NSApp.activate()
+        window?.center()
         window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        DispatchQueue.main.async { [weak self] in self?.window?.makeKeyAndOrderFront(nil) }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Back to a menu bar app.
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
     }
 }
 
-// MARK: - The sidebar
-
-private enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, screen, windows, about
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .general: "General"
-        case .screen: "Screen"
-        case .windows: "Windows"
-        case .about: "About"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .general: "gear"
-        case .screen: "display"
-        case .windows: "macwindow"
-        case .about: "info.circle"
-        }
-    }
-}
-
-/// A page made of parts, as Muta's were: each part's form sized to its content, titled, down one scrolling page.
-private struct StackedPage<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                content
-            }
-            .padding(.bottom, 12)
-        }
-    }
-}
-
-private struct PartTitle: View {
-    let title: String
-    init(_ title: String) { self.title = title }
-
-    var body: some View {
-        Text(title)
-            .font(.title3.weight(.semibold))
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-    }
-}
-
-extension View {
-    /// A form sized to its content with its own scrolling off, to stack down a page's one scroll view.
-    fileprivate func stacked() -> some View {
-        scrollDisabled(true)
-            .scrollContentBackground(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
+// MARK: - The sidebar (Boring Notch's SettingsView)
 
 struct SettingsView: View {
     @ObservedObject var windows: WindowShortcuts
-    @State private var selection: SettingsPage
+    @State private var selectedTab: String
 
-    /// `page`: the sidebar row to start on, by its id (`general`, `screen`, `windows`, `about`).
-    init(windows: WindowShortcuts, page: String = "general") {
+    /// `page`: the sidebar row to start on.
+    init(windows: WindowShortcuts, page: String = "General") {
         self.windows = windows
-        _selection = State(initialValue: SettingsPage(rawValue: page) ?? .general)
+        _selectedTab = State(initialValue: page)
     }
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPage.allCases, selection: $selection) { page in
-                Label {
-                    Text(page.title)
-                } icon: {
-                    Image(systemName: page.symbol)
-                        .imageScale(.small)
-                        // A fixed color, so the icons don't change as the window becomes active.
-                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+            List(selection: $selectedTab) {
+                NavigationLink(value: "General") {
+                    Label("General", systemImage: "gear")
                 }
-                .tag(page)
+                NavigationLink(value: "Menu Bar") {
+                    Label("Menu Bar", systemImage: "menubar.rectangle")
+                }
+                NavigationLink(value: "Corners") {
+                    Label("Corners", systemImage: "rectangle.roundedbottom")
+                }
+                NavigationLink(value: "Windows") {
+                    Label("Windows", systemImage: "macwindow")
+                }
+                NavigationLink(value: "Shortcuts") {
+                    Label("Shortcuts", systemImage: "keyboard")
+                }
+                NavigationLink(value: "About") {
+                    Label("About", systemImage: "info.circle")
+                }
             }
-            .listStyle(.sidebar)
+            .listStyle(SidebarListStyle())
             .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(190)
+            .navigationSplitViewColumnWidth(200)
         } detail: {
-            NavigationStack {
-                Group {
-                    switch selection {
-                    case .general:
-                        StackedPage {
-                            GeneralSettings().stacked()
-                            PartTitle("Permissions")
-                            PermissionsSettings(windows: windows).stacked()
-                        }
-                    case .screen:
-                        StackedPage {
-                            PartTitle("Menu Bar")
-                            MenuBarSettings().stacked()
-                            PartTitle("Corners")
-                            CornersSettings().stacked()
-                        }
-                    case .windows: WindowsSettings(windows: windows)
-                    case .about: AboutSettings()
-                    }
+            Group {
+                switch selectedTab {
+                case "Menu Bar": MenuBarSettings()
+                case "Corners": CornersSettings()
+                case "Windows": WindowsSettings()
+                case "Shortcuts": ShortcutsSettings()
+                case "About": AboutSettings()
+                default: GeneralSettings(windows: windows)
                 }
-                .navigationTitle(selection.title)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .id(selection)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(removing: .sidebarToggle)
-        // A toolbar, as Muta's had: the sidebar floats beside the page and the page's title sits in it.
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text("")
@@ -172,7 +131,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 700)
-        .frame(minHeight: 480)
         .background(Color(NSColor.windowBackgroundColor))
         .onAppear { windows.refreshTrust() }
     }
@@ -181,6 +139,7 @@ struct SettingsView: View {
 // MARK: - General
 
 private struct GeneralSettings: View {
+    @ObservedObject var windows: WindowShortcuts
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -195,17 +154,10 @@ private struct GeneralSettings: View {
                             openAtLogin = SMAppService.mainApp.status == .enabled
                         }
                     }
+            } header: {
+                Text("System features")
             }
-        }
-    }
-}
 
-/// What Rooibos may access, what for, and whether it's allowed, as Muta's Permissions list.
-private struct PermissionsSettings: View {
-    @ObservedObject var windows: WindowShortcuts
-
-    var body: some View {
-        Form {
             Section {
                 // Accessibility changes in System Settings without telling Rooibos; look again every few seconds.
                 TimelineView(.periodic(from: .now, by: 3)) { _ in
@@ -228,8 +180,11 @@ private struct PermissionsSettings: View {
                         }
                     }
                 }
+            } header: {
+                Text("Permissions")
             }
         }
+        .navigationTitle("General")
     }
 }
 
@@ -245,6 +200,8 @@ private struct MenuBarSettings: View {
                     Text("Slide away when no window reaches the top")
                 }
                 .disabled(!followWindows)
+            } header: {
+                Text("Black menu bar")
             } footer: {
                 if followWindows {
                     Text("The black bar hides the notch. When the focused window doesn't reach the top of the screen, the bar slides up out of the way, along with the top corners.")
@@ -253,6 +210,7 @@ private struct MenuBarSettings: View {
                 }
             }
         }
+        .navigationTitle("Menu Bar")
     }
 }
 
@@ -270,6 +228,8 @@ private struct CornersSettings: View {
                 Defaults.Toggle(key: .cornersBottom) {
                     Text("Bottom corners")
                 }
+            } header: {
+                Text("Screen corners")
             } footer: {
                 Text("Rounded like the MacBook's own top corners.")
             }
@@ -278,17 +238,19 @@ private struct CornersSettings: View {
                 Defaults.Toggle(key: .cornersFollowWindows) {
                     Text("Match the focused window's corners")
                 }
+            } header: {
+                Text("Windows")
             } footer: {
                 Text("As a window nears a corner, the corner changes to the window's own radius.")
             }
         }
+        .navigationTitle("Corners")
     }
 }
 
 // MARK: - Windows
 
 private struct WindowsSettings: View {
-    @ObservedObject var windows: WindowShortcuts
     @Default(.animateWindowResizes) private var animate
     @Default(.windowGlideSpeed) private var glideSpeed
     @Default(.enablePadding) private var enablePadding
@@ -307,6 +269,8 @@ private struct WindowsSettings: View {
                         }
                     }
                 }
+            } header: {
+                Text("Motion")
             } footer: {
                 if animate {
                     Text("With Reduce motion on, windows move without gliding.")
@@ -337,17 +301,8 @@ private struct WindowsSettings: View {
             } header: {
                 Text("Layout")
             }
-
-            Section {
-                ForEach(WindowShortcut.all) { shortcut in
-                    KeyboardShortcuts.Recorder(shortcut.direction.name, name: shortcut.name)
-                }
-            } header: {
-                Text("Shortcuts")
-            } footer: {
-                Text("Turn off Rectangle's or Raycast's if they clash.")
-            }
         }
+        .navigationTitle("Windows")
     }
 
     /// One gap for every side and between windows.
@@ -363,7 +318,26 @@ private struct WindowsSettings: View {
     }
 }
 
-// MARK: - About
+// MARK: - Shortcuts
+
+private struct ShortcutsSettings: View {
+    var body: some View {
+        Form {
+            Section {
+                ForEach(WindowShortcut.all) { shortcut in
+                    KeyboardShortcuts.Recorder(shortcut.direction.name, name: shortcut.name)
+                }
+            } header: {
+                Text("Window shortcuts")
+            } footer: {
+                Text("Turn off Rectangle's or Raycast's if they clash.")
+            }
+        }
+        .navigationTitle("Shortcuts")
+    }
+}
+
+// MARK: - About (Boring Notch's About)
 
 private struct AboutSettings: View {
     private struct Credit: Identifiable {
@@ -381,50 +355,74 @@ private struct AboutSettings: View {
                url: "https://github.com/QuantIntellect/fillet"),
         Credit(name: "Thaw", what: "How the menu bar is drawn over", license: "GPL-3.0",
                url: "https://github.com/thaw-app/Thaw"),
+        Credit(name: "Boring Notch", what: "The Settings window", license: "GPL-3.0",
+               url: "https://github.com/TheBoredTeam/boring.notch"),
     ]
 
     var body: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Rooibos")
-                        .font(.title2.weight(.semibold))
-                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+        VStack {
+            Form {
+                Section {
+                    HStack {
+                        Text("Version")
+                        Spacer()
+                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Version info")
                 }
-                .padding(.vertical, 4)
-            }
 
-            Section {
-                ForEach(credits) { credit in
-                    Link(destination: URL(string: credit.url)!) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(credit.name)
-                                Text(credit.what)
+                Section {
+                    ForEach(credits) { credit in
+                        Link(destination: URL(string: credit.url)!) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(credit.name)
+                                    Text(credit.what)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(credit.license)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Text(credit.license)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Built on")
+                }
+
+                HStack(spacing: 30) {
+                    Spacer(minLength: 0)
+                    Button {
+                        NSWorkspace.shared.open(URL(string: "https://github.com/rowoldtw/rooibos")!)
+                    } label: {
+                        VStack(spacing: 5) {
+                            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                .frame(height: 18)
+                            Text("GitHub")
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
                 }
-            } header: {
-                Text("Built on")
+                .buttonStyle(PlainButtonStyle())
             }
-
-            Section {
-                Link("Source on GitHub", destination: URL(string: "https://github.com/rowoldtw/rooibos")!)
-                Link("Report a bug", destination: URL(string: "https://github.com/rowoldtw/rooibos/issues/new")!)
-            } footer: {
-                Text("Rooibos is free software under the GNU General Public License, version 3, and comes with no warranty.")
+            VStack(spacing: 0) {
+                Divider()
+                Text("Rooibos is free software under the GNU General Public License, version 3.")
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 5)
+                    .padding(.bottom, 7)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 10)
             }
+            .frame(maxWidth: .infinity, alignment: .center)
         }
+        .navigationTitle("About")
     }
 }

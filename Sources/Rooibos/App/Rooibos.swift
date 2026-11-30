@@ -26,6 +26,7 @@ final class Rooibos: NSObject, NSApplicationDelegate {
     private lazy var settings = SettingsWindowController(windows: windows)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = Self.mainMenu()
         menuBar.start()
         corners.start()
         windows.start()
@@ -51,5 +52,46 @@ final class Rooibos: NSObject, NSApplicationDelegate {
 
     @objc func openSettings() {
         settings.show()
+    }
+
+    /// The app's menus while Settings is open (a regular app then): Rooibos, Edit and Window, so ⌘, ⌘Q,
+    /// ⌘W and copy and paste work as anywhere else.
+    private static func mainMenu() -> NSMenu {
+        let main = NSMenu()
+        func submenu(_ title: String, _ items: [NSMenuItem]) {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            item.submenu = menu
+            main.addItem(item)
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String, _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            return item
+        }
+        submenu("Rooibos", [
+            item("About Rooibos", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
+            .separator(),
+            item("Settings…", #selector(openSettings), ","),
+            .separator(),
+            item("Hide Rooibos", #selector(NSApplication.hide(_:)), "h"),
+            .separator(),
+            item("Quit Rooibos", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        submenu("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        submenu("Window", [
+            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+            item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        ])
+        return main
     }
 }

@@ -3,6 +3,12 @@
 Rooibos is under the GNU General Public License version 3 (`LICENSE`). It started as part of Muta, a personal fork
 of [Boring Notch](https://github.com/TheBoredTeam/boring.notch) (GPL-3.0), and includes code from these projects.
 
+## Settings: Boring Notch
+
+`Sources/Rooibos/App/Settings.swift` adapts Boring Notch's `SettingsView.swift` and
+`SettingsWindowController.swift` (https://github.com/TheBoredTeam/boring.notch, GPL-3.0, © The Bored Team
+and contributors): the window, its sidebar, and the grouped form and About page layouts.
+
 ## Corners: Fillet
 
 `Sources/Rooibos/Corners/CornerShape.swift` and `Sources/Rooibos/Corners/Corners.swift` come from

@@ -107,7 +107,7 @@ final class FocusedWindowTracker {
         guard AXObserverCreate(pid, focusedWindowTrackerCallback, &created) == .success, let created else { return }
         let app = AXUIElementCreateApplication(pid)
         // A hung app mustn't hold up the main thread (and the bar and corners with it).
-        AXUIElementSetMessagingTimeout(app, 0.25)
+        AXUIElementSetMessagingTimeout(app, Self.messagingTimeout)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         for name in Self.appNotifications {
             AXObserverAddNotification(created, app, name as CFString, refcon)
@@ -146,11 +146,33 @@ final class FocusedWindowTracker {
             focusedWindowChanged()
         case kAXResizedNotification:
             radii[windowID] = nil   // a window's corners can change with its size (full screen, tiling)
-            report()
+            scheduleReport()
         default:
-            report()
+            scheduleReport()
         }
     }
+
+    /// A window being dragged or resized sends a move for every step, and reading its frame asks its app
+    /// (on the main thread, which also runs the bar's spring): at most one read per frame, so the bar
+    /// keeps moving smoothly while a window does.
+    private var reportPending = false
+    private static let reportInterval: TimeInterval = 1.0 / 60
+
+    private func scheduleReport() {
+        guard !reportPending else { return }
+        reportPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.reportInterval) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.reportPending = false
+                self.report()
+            }
+        }
+    }
+
+    /// An app that's slow to answer Accessibility (busy, or hung) can't hold up the bar for long: past this,
+    /// the read gives up and the window is read again on its next move.
+    private static let messagingTimeout: Float = 0.1
 
     private func focusedWindowChanged() {
         guard let app, let observer else { return publish(nil) }
@@ -164,6 +186,7 @@ final class FocusedWindowTracker {
         if let focused {
             var id: CGWindowID = 0
             if AXUIElementGetWindow(focused, &id) == .success {
+                AXUIElementSetMessagingTimeout(focused, Self.messagingTimeout)
                 window = focused
                 windowID = id
                 let refcon = Unmanaged.passUnretained(self).toOpaque()
