@@ -17,6 +17,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Rooibos" "$app/Contents/MacOS/Rooibos"
 cp "$repo/Resources/Info.plist" "$app/Contents/Info.plist"
+cp "$repo/Resources/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 # The packages' resources (KeyboardShortcuts' strings), where Bundle.module looks in an app.
 for bundle in "$bin"/*.bundle; do cp -R "$bundle" "$app/Contents/Resources/"; done
 
