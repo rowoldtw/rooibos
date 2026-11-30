@@ -2,8 +2,11 @@
 //  MenuBarLayout.swift
 //  Rooibos
 //
-//  Where the black bar is drawn as it slides. Kept free of AppKit screens so it can be tested: the caller
-//  passes the bar's rect in the panel's own coordinates.
+//  Where the black bar is drawn as it slides. Started from Thaw's MenuBarShapePathBuilder
+//  (https://github.com/thaw-app/Thaw, Thaw 3), Copyright (c) 2026 Toni Förster, GPL-3.0. See THIRD_PARTY.md.
+//
+//  Kept free of AppKit screens so it can be tested: the caller passes the bar's rect in the panel's own
+//  coordinates.
 //
 
 import CoreGraphics
