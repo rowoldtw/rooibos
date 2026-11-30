@@ -25,3 +25,12 @@ final class MenuBarLayoutTests: XCTestCase {
         XCTAssertEqual(MenuBarLayout.depth(of: 32, progress: 2), 0)
     }
 }
+
+final class MenuBarAnnouncementTests: XCTestCase {
+    func testAnnouncesDisplayIDsAsNumbers() {
+        let info = MenuBarAnnouncement.userInfo(shown: [1, 4])
+        XCTAssertEqual(info["shown"] as? [NSNumber], [1, 4])
+        XCTAssertEqual(MenuBarAnnouncement.name.rawValue, "com.rowoldtw.rooibos.menuBar")
+        XCTAssertEqual(MenuBarAnnouncement.ask.rawValue, "com.rowoldtw.rooibos.menuBar.ask")
+    }
+}

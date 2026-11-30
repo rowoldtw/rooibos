@@ -70,6 +70,7 @@ final class MenuBar {
     private var cancellables = Set<AnyCancellable>()
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var pendingScreenChange: DispatchWorkItem?
+    private var announced: [CGDirectDisplayID]?
 
     func start() {
         observe(.default, NSApplication.didChangeScreenParametersNotification) { $0.screensChanged() }
@@ -78,6 +79,11 @@ final class MenuBar {
         // Every frame the bar slides, in step with the top corners.
         MenuBarRetract.shared.observeFrames { [weak self] in self?.panels.values.forEach { $0.redraw() } }
             .store(in: &cancellables)
+        MenuBarRetract.shared.$shrunk
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.announce() } }
+            .store(in: &cancellables)
+        observe(DistributedNotificationCenter.default(), MenuBarAnnouncement.ask) { $0.announce(always: true) }
         refresh()
     }
 
@@ -87,6 +93,16 @@ final class MenuBar {
         observers.removeAll()
         panels.values.forEach { $0.orderOut(nil) }
         panels.removeAll()
+        announce()
+    }
+
+    /// Tells other apps which displays the bar is showing on (MenuBarAnnouncement), when that changes.
+    private func announce(always: Bool = false) {
+        let shrunk = MenuBarRetract.shared.shrunk
+        let shown = panels.filter { $0.value.isVisible && !shrunk.contains($0.key) }.keys.sorted()
+        guard always || shown != announced else { return }
+        announced = shown
+        MenuBarAnnouncement.post(shown: shown)
     }
 
     private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ action: @escaping @MainActor (MenuBar) -> Void) {
@@ -117,6 +133,7 @@ final class MenuBar {
             panels[id] = panel
             show(panel, on: screen)
         }
+        announce()
     }
 
     private func show(_ panel: MenuBarPanel, on screen: NSScreen) {
@@ -165,3 +182,21 @@ fileprivate func CGSManagedDisplayGetCurrentSpace(_ cid: UInt, _ displayUUID: CF
 
 @_silgen_name("CGSSpaceGetType")
 fileprivate func CGSSpaceGetType(_ cid: UInt, _ space: UInt64) -> UInt32
+
+/// Which displays the black bar is showing on, for other apps that draw at the top of the screen (the Muta
+/// Obsidian plugin grows its notch window out of the bar's bottom edge while it's there). Posted as a
+/// distributed notification whenever it changes, and again when an app asks.
+enum MenuBarAnnouncement {
+    static let name = Notification.Name("com.rowoldtw.rooibos.menuBar")
+    static let ask = Notification.Name("com.rowoldtw.rooibos.menuBar.ask")
+
+    /// The userInfo: `shown`, the display IDs (CGDirectDisplayID) where the bar is all there or sliding back.
+    static func userInfo(shown: [CGDirectDisplayID]) -> [String: Any] {
+        ["shown": shown.map { NSNumber(value: $0) }]
+    }
+
+    static func post(shown: [CGDirectDisplayID]) {
+        DistributedNotificationCenter.default().postNotificationName(name, object: nil, userInfo: userInfo(shown: shown),
+                                                                     deliverImmediately: true)
+    }
+}

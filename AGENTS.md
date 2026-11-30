@@ -2,18 +2,9 @@
 
 Guidance for coding agents working on Rooibos.
 
-## Scope
+## What it does
 
-Rooibos keeps the edges of a Mac's screen tidy while windows move: a black menu bar that hides the notch and slides away when no window reaches the top, rounded screen corners that follow the focused window, and shortcuts that glide windows into place. Work that makes those three better is in scope. Anything else isn't, however small.
-
-**Not doing:**
-- Anything in or around the notch (music, shelf, calendar, HUDs, activities).
-- Menu bar looks beyond the black bar: no colors, glass, shapes or borders. Options stay to turning parts of the three on or off and how windows land (glide, gaps); no new looks to tune.
-- Integrations with other apps, coding agents, a command line, URL schemes or a plugin API.
-- Presets, themes, hot corners, the lid fold.
-- A website, notarized releases or an updater, until the owner asks.
-
-When a request falls outside this, say so and suggest parking it in [IDEAS.md](IDEAS.md) rather than building it.
+Rooibos keeps the edges of a Mac's screen tidy while windows move: a black menu bar that hides the notch and slides away when no window reaches the top, rounded screen corners that follow the focused window, and shortcuts that glide windows into place.
 
 ## What's here
 
@@ -34,6 +25,7 @@ A Swift package, no Xcode project. `swift build`, `swift test`, and `scripts/ins
 - The corners sit in a private WindowServer space pinned above every normal Space, so they stay put through Space switches.
 - One spring per display (`MenuBarRetract`) drives the bar sliding and the top corners hanging under it, redrawn in one Core Animation transaction.
 - Loop's `WindowTransformAnimation` runs each glide on its own thread and reports progress to `WindowGlide.observer` (the corners).
+- The bar announces which displays it's showing on (`MenuBarAnnouncement`, a distributed notification, `com.rowoldtw.rooibos.menuBar`, re-sent on `…menuBar.ask`), so the Muta Obsidian plugin can grow its notch window out of the bar.
 - Settings use `Defaults` under `rooibos_<area>_<name>` keys, never with a dot (macOS sends no change notice for a dotted key).
 
 ## Working style
